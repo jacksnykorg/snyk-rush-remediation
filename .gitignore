@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+snyk-before.json
+snyk-after.json
