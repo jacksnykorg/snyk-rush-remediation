@@ -197,11 +197,12 @@ def _print_json(actions):
             "skip_reason":          a.skip_reason,
             "direct_changes": [
                 {
-                    "project":      c.project_name,
-                    "dep_type":     c.dep_type,
-                    "old_range":    c.old_range,
-                    "new_range":    c.new_range,
-                    "range_widened": c.range_widened,
+                    "project":          c.project_name,
+                    "package_json_path": c.package_json_path,
+                    "dep_type":         c.dep_type,
+                    "old_range":        c.old_range,
+                    "new_range":        c.new_range,
+                    "range_widened":    c.range_widened,
                 }
                 for c in a.direct_changes
             ],

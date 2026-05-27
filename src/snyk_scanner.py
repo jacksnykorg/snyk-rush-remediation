@@ -132,6 +132,44 @@ def _run_snyk_test(project_dir: str, extra_args: List[str]) -> Dict[str, Any]:
     return data
 
 
+def _pick_safe_version(fixed_in: List[str], installed: str) -> Optional[str]:
+    """
+    From Snyk's fixedIn list, return the lowest version that is strictly
+    greater than the installed version.
+
+    Snyk sometimes returns fixes for multiple release branches, e.g.
+    minimist fixedIn: ["0.2.4", "1.2.6"] when 1.2.5 is installed.
+    Taking index 0 would produce a downgrade (0.2.4 < 1.2.5).
+    We want the smallest version that actually moves forward.
+
+    Falls back to the highest fixedIn if none are greater (shouldn't happen
+    in practice, but guards against bad Snyk data).
+    """
+    from .semver_utils import _parse_version
+
+    if not fixed_in:
+        return None
+
+    installed_ver = _parse_version(installed)
+
+    candidates = []
+    for v in fixed_in:
+        parsed = _parse_version(v)
+        if parsed is None:
+            continue
+        if installed_ver is None or parsed > installed_ver:
+            candidates.append((parsed, v))
+
+    if candidates:
+        # lowest version that is still a genuine upgrade
+        return min(candidates, key=lambda t: t[0])[1]
+
+    # All fixedIn versions are <= installed — return the highest one as a
+    # best-effort fallback (Snyk data may be stale or the pkg already fixed).
+    parsed_all = [(p, v) for v in fixed_in if (p := _parse_version(v)) is not None]
+    return max(parsed_all, key=lambda t: t[0])[1] if parsed_all else fixed_in[0]
+
+
 def _parse_snyk_output(data: Dict[str, Any]) -> List[SnykIssue]:
     """
     Deduplicate within a single project: same Snyk issue ID can appear many
@@ -145,8 +183,9 @@ def _parse_snyk_output(data: Dict[str, Any]) -> List[SnykIssue]:
         if not pkg_name:
             continue
 
+        installed_version: str = vuln.get("version", "")
         fixed_in: List[str] = vuln.get("fixedIn") or []
-        safe_version: Optional[str] = fixed_in[0] if fixed_in else None
+        safe_version: Optional[str] = _pick_safe_version(fixed_in, installed_version)
         if safe_version is None:
             for entry in reversed(vuln.get("upgradePath") or []):
                 if "@" in str(entry):
