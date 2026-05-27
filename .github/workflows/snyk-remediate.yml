@@ -42,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RUSH_ROOT: test_scan   # path to the Rush monorepo inside this repo
+  MONO_ROOT: test_scan   # path to the Rush monorepo inside this repo
 
 jobs:
   snyk-and-remediate:
@@ -75,7 +75,7 @@ jobs:
 
       # Rush install populates node_modules in every project — required by snyk test
       - name: Rush install
-        working-directory: ${{ env.RUSH_ROOT }}
+        working-directory: ${{ env.MONO_ROOT }}
         run: rush install
 
       # ── Initial scan ──────────────────────────────────────────────────────
@@ -90,7 +90,7 @@ jobs:
           SNYK_ORG:   ${{ vars.SNYK_ORG }}
         run: |
           python scan.py \
-            --repo-root "$RUSH_ROOT" \
+            --repo-root "$MONO_ROOT" \
             --severity ${{ github.event.inputs.severity || 'high' }} \
             --concurrency 6 \
             --json > snyk-before.json
@@ -160,7 +160,7 @@ jobs:
       # rush update regenerates the central lockfile after the agent edits package files
       - name: Rush update (regenerate lockfile)
         if: steps.snyk_initial.outcome == 'failure'
-        working-directory: ${{ env.RUSH_ROOT }}
+        working-directory: ${{ env.MONO_ROOT }}
         run: rush update
 
       # ── Verify ────────────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ jobs:
           SNYK_ORG:   ${{ vars.SNYK_ORG }}
         run: |
           python scan.py \
-            --repo-root "$RUSH_ROOT" \
+            --repo-root "$MONO_ROOT" \
             --severity ${{ github.event.inputs.severity || 'high' }} \
             --concurrency 6 \
             --json > snyk-after.json
@@ -204,7 +204,7 @@ jobs:
           python ci_pr.py \
             --scan-results snyk-before.json \
             --verify-results snyk-after.json \
-            --repo-root "$RUSH_ROOT"
+            --repo-root "$MONO_ROOT"
 
       # ── Direct push (optional) ────────────────────────────────────────────
       # Only when "push after remediation" is explicitly checked on manual run.
