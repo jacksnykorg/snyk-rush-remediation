@@ -49,7 +49,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -59,7 +59,9 @@ jobs:
       - name: Install Rush + pnpm + Snyk
         run: |
           npm install -g @microsoft/rush pnpm snyk
-          rush --version && pnpm --version && snyk --version
+          rush -h 2>&1 | head -1
+          pnpm --version
+          snyk --version
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
