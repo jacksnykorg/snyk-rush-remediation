@@ -10,6 +10,10 @@
 # Triggers:
 #   push/PR to main  — scan only (no remediation, no PR)
 #   workflow_dispatch — full remediation run, opens a PR if fixes are needed
+#
+# Repo layout:
+#   scan.py / ci_pr.py / src/  — tooling at repo root
+#   test_scan/                 — the Rush monorepo being scanned
 
 name: Snyk Rush remediation
 
@@ -36,6 +40,9 @@ permissions:
 concurrency:
   group: snyk-remediate-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  RUSH_ROOT: test_scan   # path to the Rush monorepo inside this repo
 
 jobs:
   snyk-and-remediate:
@@ -68,6 +75,7 @@ jobs:
 
       # Rush install populates node_modules in every project — required by snyk test
       - name: Rush install
+        working-directory: ${{ env.RUSH_ROOT }}
         run: rush install
 
       # ── Initial scan ──────────────────────────────────────────────────────
@@ -82,7 +90,7 @@ jobs:
           SNYK_ORG:   ${{ vars.SNYK_ORG }}
         run: |
           python scan.py \
-            --repo-root . \
+            --repo-root "$RUSH_ROOT" \
             --severity ${{ github.event.inputs.severity || 'high' }} \
             --concurrency 6 \
             --json > snyk-before.json
@@ -115,6 +123,7 @@ jobs:
           agent -p --force --model composer-2.5 "$(cat <<'EOF'
           You are fixing dependency vulnerabilities in a Rush/pnpm monorepo.
 
+          The Rush monorepo lives in the "test_scan/" subdirectory of this repo.
           Read snyk-before.json in the repo root. It contains a JSON array of vulnerability
           fixes that need to be applied. Each entry has:
             - "type": "direct" or "transitive"
@@ -130,15 +139,15 @@ jobs:
             In that file, under dep_type (e.g. "dependencies"), set the package to new_range.
 
           For type "transitive":
-            Edit common/config/rush/pnpm-config.json.
+            Edit test_scan/common/config/rush/pnpm-config.json.
             Under "globalOverrides", set override.package = override.new_version.
             If globalOverrides does not exist, create it.
 
-          Rush repo structure for context:
-            rush.json          — lists all projects and their folder paths
-            packages/*/package.json  — individual project manifests (direct deps live here)
-            common/config/rush/pnpm-config.json — global pnpm overrides (transitive fixes go here)
-            common/config/rush/pnpm-lock.yaml   — central lockfile (do NOT edit this)
+          Rush repo structure (all paths relative to repo root):
+            test_scan/rush.json                              — project list
+            test_scan/packages/*/package.json               — direct dep manifests
+            test_scan/common/config/rush/pnpm-config.json   — globalOverrides (transitive fixes)
+            test_scan/common/config/rush/pnpm-lock.yaml     — central lockfile (do NOT edit)
 
           Rules:
             - Make only the changes described in snyk-before.json. Nothing else.
@@ -151,6 +160,7 @@ jobs:
       # rush update regenerates the central lockfile after the agent edits package files
       - name: Rush update (regenerate lockfile)
         if: steps.snyk_initial.outcome == 'failure'
+        working-directory: ${{ env.RUSH_ROOT }}
         run: rush update
 
       # ── Verify ────────────────────────────────────────────────────────────
@@ -164,7 +174,7 @@ jobs:
           SNYK_ORG:   ${{ vars.SNYK_ORG }}
         run: |
           python scan.py \
-            --repo-root . \
+            --repo-root "$RUSH_ROOT" \
             --severity ${{ github.event.inputs.severity || 'high' }} \
             --concurrency 6 \
             --json > snyk-after.json
@@ -191,7 +201,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SNYK_ORG:     ${{ vars.SNYK_ORG }}
         run: |
-          python ci_pr.py --scan-results snyk-before.json --verify-results snyk-after.json
+          python ci_pr.py \
+            --scan-results snyk-before.json \
+            --verify-results snyk-after.json \
+            --repo-root "$RUSH_ROOT"
 
       # ── Direct push (optional) ────────────────────────────────────────────
       # Only when "push after remediation" is explicitly checked on manual run.
