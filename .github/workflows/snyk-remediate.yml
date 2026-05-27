@@ -107,17 +107,16 @@ jobs:
           [ "$ACTIONABLE" -gt 0 ] && exit 1 || exit 0
 
       # ── Cursor agent remediation ──────────────────────────────────────────
-      # Only runs when the initial scan found actionable issues.
-      # The agent reads snyk-before.json + the Rush repo files and edits
-      # the correct package.json(s) and/or pnpm-config.json.
+      # Only runs on workflow_dispatch with actionable issues.
+      # Push/PR events are scan-only — no fixes, no commits, no PRs.
       - name: Install Cursor CLI
-        if: steps.snyk_initial.outcome == 'failure'
+        if: steps.snyk_initial.outcome == 'failure' && github.event_name == 'workflow_dispatch'
         run: |
           curl https://cursor.com/install -fsS | bash
           echo "$HOME/.cursor/bin" >> "$GITHUB_PATH"
 
       - name: Cursor agent — apply Rush fixes
-        if: steps.snyk_initial.outcome == 'failure'
+        if: steps.snyk_initial.outcome == 'failure' && github.event_name == 'workflow_dispatch'
         env:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
         run: |
@@ -160,7 +159,7 @@ jobs:
 
       # rush update regenerates the central lockfile after the agent edits package files
       - name: Rush update (regenerate lockfile)
-        if: steps.snyk_initial.outcome == 'failure'
+        if: steps.snyk_initial.outcome == 'failure' && github.event_name == 'workflow_dispatch'
         working-directory: ${{ env.MONO_ROOT }}
         run: rush update
 
@@ -168,7 +167,7 @@ jobs:
       # Re-scan only to confirm the targeted vulns are gone.
       - name: Snyk scan (verify)
         id: snyk_verify
-        if: steps.snyk_initial.outcome == 'failure'
+        if: steps.snyk_initial.outcome == 'failure' && github.event_name == 'workflow_dispatch'
         continue-on-error: true
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
