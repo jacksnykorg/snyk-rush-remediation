@@ -5,4 +5,5 @@ snyk-before.json
 snyk-after.json
 node_modules/
 .vscode/
-*.pnpm-lock.yaml
+# project-level lockfiles don't belong in Rush repos (central lockfile only)
+test_scan/packages/**/pnpm-lock.yaml
