@@ -73,10 +73,11 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      # Rush install populates node_modules in every project — required by snyk test
-      - name: Rush install
+      # rush update populates node_modules and keeps common/scripts in sync with
+      # the installed Rush version (required when common/scripts isn't pre-committed)
+      - name: Rush update
         working-directory: ${{ env.MONO_ROOT }}
-        run: rush install
+        run: rush update
 
       # ── Initial scan ──────────────────────────────────────────────────────
       # scan.py runs snyk test per-project, symlinking the central Rush lockfile
