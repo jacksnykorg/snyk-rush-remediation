@@ -29,9 +29,10 @@ def main():
     parser.add_argument("--repo-root",      default=".")
     args = parser.parse_args()
 
-    repo_root    = os.path.abspath(args.repo_root)
+    rush_root    = os.path.abspath(args.repo_root)   # e.g. /repo/test_scan
+    git_root     = _git_root(rush_root)              # e.g. /repo  (where .git lives)
     github_token = os.environ.get("GITHUB_TOKEN") or _die("GITHUB_TOKEN not set")
-    github_repo  = os.environ.get("GITHUB_REPO")  or _infer_repo()
+    github_repo  = os.environ.get("GITHUB_REPO")  or _infer_repo(git_root)
 
     before = json.load(open(args.scan_results))
     after  = json.load(open(args.verify_results))
@@ -46,28 +47,32 @@ def main():
     still_open   = before_pkgs & after_pkgs
     verify_clean = not still_open
 
-    # Collect modified files from the working tree
-    changed = _changed_files(repo_root)
+    # Collect modified files — paths relative to git root, not rush root
+    changed = _changed_files(git_root)
     if not changed:
         print("No file changes detected — nothing to commit.")
         sys.exit(0)
 
-    lockfile = os.path.join(repo_root, "common", "config", "rush", "pnpm-lock.yaml")
+    lockfile = os.path.join(rush_root, "common", "config", "rush", "pnpm-lock.yaml")
     if os.path.isfile(lockfile) and lockfile not in changed:
         changed.append(lockfile)
 
     branch = "snyk-fix/cursor-remediation"
-    base   = git_default_branch(repo_root)
+    base   = git_default_branch(git_root)
 
     pkgs  = ", ".join(sorted(before_pkgs))
     title = f"fix(security): remediate {len(actionable)} Snyk vuln(s) via Cursor"
     body  = _pr_body(actionable, still_open, verify_clean)
 
+    # Configure git identity for the commit (required in CI)
+    subprocess.run(["git", "config", "user.name",  "github-actions[bot]"], cwd=git_root, check=True)
+    subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], cwd=git_root, check=True)
+
     try:
-        git_create_and_checkout_branch(repo_root, branch)
-        git_add(repo_root, changed)
-        git_commit(repo_root, f"fix(security): remediate {pkgs}")
-        git_push(repo_root, branch)
+        git_create_and_checkout_branch(git_root, branch)
+        git_add(git_root, changed)
+        git_commit(git_root, f"fix(security): remediate {pkgs}")
+        git_push(git_root, branch)
         pr_url = create_pull_request(github_repo, github_token, title, body, branch, base)
         print(f"\n✓ PR opened: {pr_url}")
     except Exception as exc:
@@ -140,26 +145,39 @@ def _pr_body(actionable, still_open, verify_clean):
     return "\n".join(lines)
 
 
-def _changed_files(repo_root):
+def _git_root(cwd: str) -> str:
+    """Return the absolute path to the root of the git repository."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=cwd, capture_output=True, text=True, check=True,
+    )
+    return result.stdout.strip()
+
+
+def _changed_files(git_root: str):
+    """
+    Return absolute paths of every modified or untracked file in the repo.
+    Must be called with the git root as cwd so that git diff paths join correctly.
+    """
     result = subprocess.run(
         ["git", "diff", "--name-only", "HEAD"],
-        cwd=repo_root, capture_output=True, text=True,
+        cwd=git_root, capture_output=True, text=True,
     )
-    files = [os.path.join(repo_root, f) for f in result.stdout.splitlines() if f]
+    files = [os.path.join(git_root, f) for f in result.stdout.splitlines() if f]
     # Also pick up untracked new files (e.g. if pnpm-config.json didn't exist before)
     result2 = subprocess.run(
         ["git", "ls-files", "--others", "--exclude-standard"],
-        cwd=repo_root, capture_output=True, text=True,
+        cwd=git_root, capture_output=True, text=True,
     )
-    files += [os.path.join(repo_root, f) for f in result2.stdout.splitlines() if f]
+    files += [os.path.join(git_root, f) for f in result2.stdout.splitlines() if f]
     return list(set(files))
 
 
-def _infer_repo():
+def _infer_repo(git_root: str) -> str:
     """Try to read owner/repo from git remote."""
     result = subprocess.run(
         ["git", "remote", "get-url", "origin"],
-        capture_output=True, text=True,
+        cwd=git_root, capture_output=True, text=True,
     )
     url = result.stdout.strip()
     # ssh: git@github.com:owner/repo.git  or  https://github.com/owner/repo.git
