@@ -25,8 +25,14 @@ GITHUB_API = "https://api.github.com"
 
 def _run(cmd: List[str], cwd: str) -> str:
     result = subprocess.run(
-        cmd, cwd=cwd, capture_output=True, text=True, check=True
+        cmd, cwd=cwd, capture_output=True, text=True,
     )
+    if result.returncode != 0:
+        raise subprocess.CalledProcessError(
+            result.returncode, cmd,
+            output=result.stdout,
+            stderr=result.stderr,
+        )
     return result.stdout.strip()
 
 
@@ -70,8 +76,20 @@ def git_commit(repo_root: str, message: str) -> None:
     _run(["git", "commit", "-m", message], repo_root)
 
 
-def git_push(repo_root: str, branch_name: str) -> None:
-    _run(["git", "push", "-u", "origin", branch_name], repo_root)
+def git_push(repo_root: str, branch_name: str, token: Optional[str] = None) -> None:
+    if token:
+        # Inject the token directly into the push URL so we don't depend on
+        # the credential helper being active in the current working directory.
+        remote_url = _run(["git", "remote", "get-url", "origin"], repo_root)
+        if remote_url.startswith("https://"):
+            auth_url = remote_url.replace(
+                "https://", f"https://x-access-token:{token}@"
+            )
+        else:
+            auth_url = remote_url  # SSH — token not applicable
+        _run(["git", "push", "-u", auth_url, branch_name], repo_root)
+    else:
+        _run(["git", "push", "-u", "origin", branch_name], repo_root)
     log.info("Pushed branch %s to origin", branch_name)
 
 

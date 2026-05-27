@@ -72,9 +72,14 @@ def main():
         git_create_and_checkout_branch(git_root, branch)
         git_add(git_root, changed)
         git_commit(git_root, f"fix(security): remediate {pkgs}")
-        git_push(git_root, branch)
+        git_push(git_root, branch, token=github_token)
         pr_url = create_pull_request(github_repo, github_token, title, body, branch, base)
         print(f"\n✓ PR opened: {pr_url}")
+    except subprocess.CalledProcessError as exc:
+        print(f"ERROR: git command failed: {exc.cmd}", file=sys.stderr)
+        if exc.stderr:
+            print(exc.stderr, file=sys.stderr)
+        sys.exit(1)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
