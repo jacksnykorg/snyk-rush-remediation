@@ -1,0 +1,22 @@
+{
+  "name": "@acme/web",
+  "version": "1.0.0",
+  "description": "React frontend",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "axios": "^0.21.0",
+    "lodash": "^3.10.1",
+    "@acme/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^1.0.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/rush/v5/pnpm-config.schema.json",
+  "globalOverrides": {
+    // json5-style comment: semver is a transitive dep pulled in by multiple packages.
+    // Pinned to the last known-safe version from a previous remediation run.
+    "semver": "7.5.3",
+    // word-wrap is pulled in by several doc tooling transitive deps
+    "word-wrap": "1.2.3"
+  }
+}

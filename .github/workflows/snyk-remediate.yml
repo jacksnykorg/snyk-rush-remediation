@@ -1,0 +1,211 @@
+# Snyk scan → Cursor agent remediation → Snyk verify → PR
+#
+# Required secrets:
+#   SNYK_TOKEN      — Snyk API token
+#   CURSOR_API_KEY  — Cursor dashboard → CLI / agent auth
+#
+# Optional repository variable:
+#   SNYK_ORG        — Snyk org slug (uses default org if unset)
+#
+# Triggers:
+#   push/PR to main  — scan only (no remediation, no PR)
+#   workflow_dispatch — full remediation run, opens a PR if fixes are needed
+
+name: Snyk Rush remediation
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      severity:
+        description: "Minimum severity to fix (critical/high/medium/low)"
+        required: false
+        default: "high"
+      push_after_remediation:
+        description: "Commit and push fixes directly instead of opening a PR"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: snyk-remediate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  snyk-and-remediate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Rush + pnpm + Snyk
+        run: |
+          npm install -g @microsoft/rush pnpm snyk
+          rush --version && pnpm --version && snyk --version
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      # Rush install populates node_modules in every project — required by snyk test
+      - name: Rush install
+        run: rush install
+
+      # ── Initial scan ──────────────────────────────────────────────────────
+      # scan.py runs snyk test per-project, symlinking the central Rush lockfile
+      # into each project dir so Snyk resolves transitive deps correctly.
+      # Outputs a machine-readable plan to snyk-before.json.
+      - name: Snyk scan (initial)
+        id: snyk_initial
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+          SNYK_ORG:   ${{ vars.SNYK_ORG }}
+        run: |
+          python scan.py \
+            --repo-root . \
+            --severity ${{ github.event.inputs.severity || 'high' }} \
+            --concurrency 6 \
+            --json > snyk-before.json
+
+          ACTIONABLE=$(python -c "
+          import json, sys
+          data = json.load(open('snyk-before.json'))
+          count = sum(1 for i in data if i['type'] != 'skip')
+          print(count)
+          ")
+          echo "actionable=$ACTIONABLE" >> "$GITHUB_OUTPUT"
+          echo "Actionable issues: $ACTIONABLE"
+          [ "$ACTIONABLE" -gt 0 ] && exit 1 || exit 0
+
+      # ── Cursor agent remediation ──────────────────────────────────────────
+      # Only runs when the initial scan found actionable issues.
+      # The agent reads snyk-before.json + the Rush repo files and edits
+      # the correct package.json(s) and/or pnpm-config.json.
+      - name: Install Cursor CLI
+        if: steps.snyk_initial.outcome == 'failure'
+        run: |
+          curl https://cursor.com/install -fsS | bash
+          echo "$HOME/.cursor/bin" >> "$GITHUB_PATH"
+
+      - name: Cursor agent — apply Rush fixes
+        if: steps.snyk_initial.outcome == 'failure'
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          agent -p --force --model composer-2.5 "$(cat <<'EOF'
+          You are fixing dependency vulnerabilities in a Rush/pnpm monorepo.
+
+          Read snyk-before.json in the repo root. It contains a JSON array of vulnerability
+          fixes that need to be applied. Each entry has:
+            - "type": "direct" or "transitive"
+            - "package": the vulnerable package name
+            - "safe_version": the minimum safe version from Snyk
+            - "direct_changes": list of { project, dep_type, old_range, new_range, package_json_path }
+            - "override": { package, old_version, new_version } for transitive fixes
+
+          Apply EXACTLY these changes and no others:
+
+          For type "direct":
+            Edit each package_json_path listed in direct_changes.
+            In that file, under dep_type (e.g. "dependencies"), set the package to new_range.
+
+          For type "transitive":
+            Edit common/config/rush/pnpm-config.json.
+            Under "globalOverrides", set override.package = override.new_version.
+            If globalOverrides does not exist, create it.
+
+          Rush repo structure for context:
+            rush.json          — lists all projects and their folder paths
+            packages/*/package.json  — individual project manifests (direct deps live here)
+            common/config/rush/pnpm-config.json — global pnpm overrides (transitive fixes go here)
+            common/config/rush/pnpm-lock.yaml   — central lockfile (do NOT edit this)
+
+          Rules:
+            - Make only the changes described in snyk-before.json. Nothing else.
+            - Do NOT run git, rush, pnpm, or any shell command.
+            - Do NOT edit pnpm-lock.yaml.
+            - Do NOT change formatting of files beyond the specific field being updated.
+          EOF
+          )"
+
+      # rush update regenerates the central lockfile after the agent edits package files
+      - name: Rush update (regenerate lockfile)
+        if: steps.snyk_initial.outcome == 'failure'
+        run: rush update
+
+      # ── Verify ────────────────────────────────────────────────────────────
+      # Re-scan only to confirm the targeted vulns are gone.
+      - name: Snyk scan (verify)
+        id: snyk_verify
+        if: steps.snyk_initial.outcome == 'failure'
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+          SNYK_ORG:   ${{ vars.SNYK_ORG }}
+        run: |
+          python scan.py \
+            --repo-root . \
+            --severity ${{ github.event.inputs.severity || 'high' }} \
+            --concurrency 6 \
+            --json > snyk-after.json
+
+          python -c "
+          import json, sys
+          before = {i['package'] for i in json.load(open('snyk-before.json')) if i['type'] != 'skip'}
+          after  = {i['package'] for i in json.load(open('snyk-after.json'))  if i['type'] != 'skip'}
+          still_open = before & after
+          if still_open:
+              print('WARNING: still vulnerable after fix:', ', '.join(sorted(still_open)))
+              sys.exit(1)
+          print('All targeted vulnerabilities resolved.')
+          "
+
+      # ── Open PR ───────────────────────────────────────────────────────────
+      # workflow_dispatch only — push/PR events are scan-only.
+      - name: Open PR with fixes
+        if: >-
+          steps.snyk_initial.outcome == 'failure' &&
+          github.event_name == 'workflow_dispatch' &&
+          github.event.inputs.push_after_remediation != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNYK_ORG:     ${{ vars.SNYK_ORG }}
+        run: |
+          python ci_pr.py --scan-results snyk-before.json --verify-results snyk-after.json
+
+      # ── Direct push (optional) ────────────────────────────────────────────
+      # Only when "push after remediation" is explicitly checked on manual run.
+      - name: Commit and push fixes directly
+        if: >-
+          steps.snyk_initial.outcome == 'failure' &&
+          github.event_name == 'workflow_dispatch' &&
+          github.event.inputs.push_after_remediation == 'true'
+        run: |
+          if git diff --quiet && git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(security): snyk remediation via Cursor agent"
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            "HEAD:${{ github.ref_name }}"

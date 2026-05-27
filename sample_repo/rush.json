@@ -1,0 +1,29 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/rush/v5/rush.schema.json",
+  "rushVersion": "5.107.0",
+  "pnpmVersion": "8.15.5",
+  "nodeSupportedVersionRange": ">=18.0.0 <21.0.0",
+
+  // The central lockfile lives here — not at the repo root
+  "pnpmOptions": {
+    "pnpmStorePath": "common/temp/pnpm-store"
+  },
+
+  "projects": [
+    {
+      "packageName": "@acme/api",
+      "projectFolder": "packages/api",
+      "reviewCategory": "production"
+    },
+    {
+      "packageName": "@acme/web",
+      "projectFolder": "packages/web",
+      "reviewCategory": "production"
+    },
+    {
+      "packageName": "@acme/shared",
+      "projectFolder": "packages/shared",
+      "reviewCategory": "production"
+    }
+  ]
+}

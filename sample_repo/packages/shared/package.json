@@ -1,0 +1,17 @@
+{
+  "name": "@acme/shared",
+  "version": "1.0.0",
+  "description": "Shared utilities and types",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "jest"
+  },
+  "dependencies": {
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "jest": "^29.0.0"
+  }
+}
