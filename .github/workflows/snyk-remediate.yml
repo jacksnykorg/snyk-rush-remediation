@@ -199,6 +199,7 @@ jobs:
           github.event.inputs.push_after_remediation != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO:  ${{ github.repository }}
           SNYK_ORG:     ${{ vars.SNYK_ORG }}
         run: |
           python ci_pr.py \

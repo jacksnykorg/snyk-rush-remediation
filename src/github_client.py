@@ -46,6 +46,14 @@ def git_default_branch(repo_root: str) -> str:
 
 
 def git_create_and_checkout_branch(repo_root: str, branch_name: str) -> None:
+    # If the branch already exists (e.g. from a previous run), delete it first
+    existing = subprocess.run(
+        ["git", "branch", "--list", branch_name],
+        cwd=repo_root, capture_output=True, text=True,
+    )
+    if existing.stdout.strip():
+        _run(["git", "branch", "-D", branch_name], repo_root)
+        log.info("Deleted existing branch %s", branch_name)
     _run(["git", "checkout", "-b", branch_name], repo_root)
     log.info("Created branch %s", branch_name)
 
