@@ -1,0 +1,10 @@
+{
+  "node": "22.22.3",
+  "packageManager": "pnpm",
+  "packageManagerVersion": "9.15.9",
+  "rushJsonFolder": "/home/runner/work/snyk-rush-remediation/snyk-rush-remediation/test_scan",
+  "ignoreScripts": false,
+  "pnpmSync": "0.3.3",
+  "npmrcHash": "<NO NPMRC>",
+  "storePath": "/home/runner/work/snyk-rush-remediation/snyk-rush-remediation/test_scan/common/temp/pnpm-store"
+}

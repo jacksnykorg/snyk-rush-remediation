@@ -1,0 +1,10 @@
+{
+  "name": "@rush-temp/api",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "axios": "0.21.1",
+    "lodash": "4.17.20",
+    "minimist": "1.2.5"
+  }
+}

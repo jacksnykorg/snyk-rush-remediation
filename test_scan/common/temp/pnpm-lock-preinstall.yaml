@@ -1,0 +1,70 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: false
+  excludeLinksFromLockfile: false
+
+pnpmfileChecksum: 55gco67a3joh63apcdosyflxfe
+
+importers:
+
+  .:
+    dependencies:
+      '@rush-temp/api':
+        specifier: file:./projects/api.tgz
+        version: file:projects/api.tgz
+      axios:
+        specifier: 0.21.1
+        version: 0.21.1
+      lodash:
+        specifier: 4.17.20
+        version: 4.17.20
+      minimist:
+        specifier: 1.2.5
+        version: 1.2.5
+
+packages:
+
+  '@rush-temp/api@file:projects/api.tgz':
+    resolution: {integrity: sha512-YPckrPrif91xpn+8m+9Q0MEzVGh16TsqregQfPzLLW9jiUndC0Z+nMbGXErPnnzvGMyZ5a7xUhWJeNxqCVtZEg==, tarball: file:projects/api.tgz}
+    version: 0.0.0
+
+  axios@0.21.1:
+    resolution: {integrity: sha512-dKQiRHxGD9PPRIUNIWvZhPTPpl1rf/OxTYKsqKUDjBwYylTvV7SjSHJb9ratfyzM6wCdLCOYLzs73qpg5c4iGA==}
+
+  follow-redirects@1.16.0:
+    resolution: {integrity: sha512-y5rN/uOsadFT/JfYwhxRS5R7Qce+g3zG97+JrtFZlC9klX/W5hD7iiLzScI4nZqUS7DNUdhPgw4xI8W2LuXlUw==}
+    engines: {node: '>=4.0'}
+    peerDependencies:
+      debug: '*'
+    peerDependenciesMeta:
+      debug:
+        optional: true
+
+  lodash@4.17.20:
+    resolution: {integrity: sha512-PlhdFcillOINfeV7Ni6oF1TAEayyZBoZ8bcshTHqOYJYlrqzRK5hagpagky5o4HfCzzd1TRkXPMFq6cKk9rGmA==}
+
+  minimist@1.2.5:
+    resolution: {integrity: sha512-FM9nNUYrRBAELZQT3xeZQ7fmMOBg6nWNmJKTcgsJeaLstP/UODVpGsr5OhXhhXg6f+qtJ8uiZ+PUxkDWcgIXLw==}
+
+snapshots:
+
+  '@rush-temp/api@file:projects/api.tgz':
+    dependencies:
+      axios: 0.21.1
+      lodash: 4.17.20
+      minimist: 1.2.5
+    transitivePeerDependencies:
+      - debug
+
+  axios@0.21.1:
+    dependencies:
+      follow-redirects: 1.16.0
+    transitivePeerDependencies:
+      - debug
+
+  follow-redirects@1.16.0: {}
+
+  lodash@4.17.20: {}
+
+  minimist@1.2.5: {}
