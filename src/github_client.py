@@ -87,9 +87,11 @@ def git_push(repo_root: str, branch_name: str, token: Optional[str] = None) -> N
             )
         else:
             auth_url = remote_url  # SSH — token not applicable
-        _run(["git", "push", "-u", auth_url, branch_name], repo_root)
+        # --force: this is a machine-generated branch; always overwrite any
+        # stale remote copy left over from a previous run.
+        _run(["git", "push", "--force", "-u", auth_url, branch_name], repo_root)
     else:
-        _run(["git", "push", "-u", "origin", branch_name], repo_root)
+        _run(["git", "push", "--force", "-u", "origin", branch_name], repo_root)
     log.info("Pushed branch %s to origin", branch_name)
 
 
