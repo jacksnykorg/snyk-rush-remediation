@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 snyk-before.json
 snyk-after.json
+node_modules/
+.vscode/
+*.pnpm-lock.yaml

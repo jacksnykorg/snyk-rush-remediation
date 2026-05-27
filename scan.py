@@ -100,7 +100,10 @@ def main():
         )
 
     if not issues:
-        print("\nNo vulnerabilities found.")
+        if args.output_json:
+            print("[]")
+        else:
+            print("\nNo vulnerabilities found.")
         return
 
     # Severity filter
