@@ -7,3 +7,4 @@ node_modules/
 .vscode/
 # project-level lockfiles don't belong in Rush repos (central lockfile only)
 test_scan/packages/**/pnpm-lock.yaml
+sample_repo/common/temp/
