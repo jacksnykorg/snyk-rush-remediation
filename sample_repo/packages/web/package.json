@@ -12,8 +12,8 @@
     "react-dom": "^18.2.0",
     "axios": "^0.21.0",
     "lodash": "^3.10.1",
-    "ws": "^7.4.6",
-    "@acme/shared": "workspace:*"
+    "ws": "7.4.6",
+    "@acme/shared": "1.0.0"
   },
   "devDependencies": {
     "vite": "^5.0.0",
