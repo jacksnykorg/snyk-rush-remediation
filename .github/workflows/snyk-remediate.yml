@@ -13,7 +13,7 @@
 #
 # Repo layout:
 #   scan.py / ci_pr.py / src/  — tooling at repo root
-#   test_scan/                 — the Rush monorepo being scanned
+#   sample_repo/               — the Rush monorepo being scanned
 
 name: Snyk Rush remediation
 
@@ -42,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  MONO_ROOT: test_scan   # path to the Rush monorepo inside this repo
+  MONO_ROOT: sample_repo   # path to the Rush monorepo inside this repo
 
 jobs:
   snyk-and-remediate:
@@ -85,7 +85,7 @@ jobs:
       # Outputs a machine-readable plan to snyk-before.json.
       - name: Snyk scan (initial)
         id: snyk_initial
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
           SNYK_ORG:   ${{ vars.SNYK_ORG }}
@@ -106,6 +106,14 @@ jobs:
           echo "Actionable issues: $ACTIONABLE"
           [ "$ACTIONABLE" -gt 0 ] && exit 1 || exit 0
 
+      - name: Fail on vulnerabilities (PR/push)
+        if: >-
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          steps.snyk_initial.outcome == 'failure'
+        run: |
+          echo "Found actionable vulnerabilities — see snyk-before.json in the workflow log."
+          exit 1
+
       # ── Cursor agent remediation ──────────────────────────────────────────
       # Only runs on workflow_dispatch with actionable issues.
       # Push/PR events are scan-only — no fixes, no commits, no PRs.
@@ -123,7 +131,7 @@ jobs:
           agent -p --force --model composer-2.5 "$(cat <<'EOF'
           You are fixing dependency vulnerabilities in a Rush/pnpm monorepo.
 
-          The Rush monorepo lives in the "test_scan/" subdirectory of this repo.
+          The Rush monorepo lives in the "sample_repo/" subdirectory of this repo.
           Read snyk-before.json in the repo root. It contains a JSON array of vulnerability
           fixes that need to be applied. Each entry has:
             - "type": "direct" or "transitive"
@@ -139,15 +147,15 @@ jobs:
             In that file, under dep_type (e.g. "dependencies"), set the package to new_range.
 
           For type "transitive":
-            Edit test_scan/common/config/rush/pnpm-config.json.
+            Edit sample_repo/common/config/rush/pnpm-config.json.
             Under "globalOverrides", set override.package = override.new_version.
             If globalOverrides does not exist, create it.
 
           Rush repo structure (all paths relative to repo root):
-            test_scan/rush.json                              — project list
-            test_scan/packages/*/package.json               — direct dep manifests
-            test_scan/common/config/rush/pnpm-config.json   — globalOverrides (transitive fixes)
-            test_scan/common/config/rush/pnpm-lock.yaml     — central lockfile (do NOT edit)
+            sample_repo/rush.json                              — project list
+            sample_repo/packages/*/package.json               — direct dep manifests
+            sample_repo/common/config/rush/pnpm-config.json   — globalOverrides (transitive fixes)
+            sample_repo/common/config/rush/pnpm-lock.yaml     — central lockfile (do NOT edit)
 
           Rules:
             - Make only the changes described in snyk-before.json. Nothing else.
