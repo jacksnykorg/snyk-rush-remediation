@@ -12,6 +12,7 @@
     "lodash": "^4.17.0",
     "axios": "^0.21.0",
     "jsonwebtoken": "^8.5.1",
+    "minimist": "^1.2.5",
     "@acme/shared": "workspace:*"
   },
   "devDependencies": {
