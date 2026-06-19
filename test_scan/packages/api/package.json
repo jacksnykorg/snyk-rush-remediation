@@ -2,8 +2,8 @@
   "name": "@acme/api",
   "version": "1.0.0",
   "dependencies": {
-    "axios": "0.21.1",
-    "lodash": "4.17.20",
+    "axios": "0.31.1",
+    "lodash": "4.18.1",
     "minimist": "1.2.5"
   }
 }
